@@ -122,6 +122,8 @@ The Firebase and Google sign-in libraries are compiled into every build, used or
 - **Build tooling:** the Kotlin Gradle plugin went from 2.2.20 to 2.3.20, because Firebase Authentication's
   Android library cannot be read by 2.2.
 - **Settings:** a version line at the bottom (the way into the console).
+- **iOS (not built, not shipped):** the Firebase pods need iOS 15 and the Xcode project targets 13.0, so
+  an iOS build would need its deployment target raised first. Nothing was changed under `ios/`.
 
 ## Setting it up (owner)
 
