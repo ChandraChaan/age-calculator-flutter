@@ -15,6 +15,7 @@ class HomeScreen extends StatefulWidget {
     required this.themeMode,
     required this.onThemeChanged,
     this.onSaveBirthday,
+    this.notices,
   });
 
   final ThemeMode themeMode;
@@ -22,6 +23,10 @@ class HomeScreen extends StatefulWidget {
 
   /// Shows "Save as birthday" with each result when not null.
   final ValueChanged<AgeResult>? onSaveBirthday;
+
+  /// Shown above everything else (update and announcement cards); it takes
+  /// no space when it has nothing to say.
+  final Widget? notices;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -156,6 +161,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  ?widget.notices,
                   Text(
                     'Calculate your exact age instantly.',
                     style: textTheme.bodyLarge?.copyWith(

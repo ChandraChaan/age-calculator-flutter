@@ -1,0 +1,8 @@
+{
+  "FIREBASE_API_KEY": "demo-key",
+  "FIREBASE_APP_ID": "1:1:android:1",
+  "FIREBASE_PROJECT_ID": "demo-age-calculator",
+  "FIREBASE_MESSAGING_SENDER_ID": "1",
+  "GOOGLE_SERVER_CLIENT_ID": "",
+  "USE_EMULATORS": true
+}

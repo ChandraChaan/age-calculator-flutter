@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:agecalculator/engine/civil_date.dart';
 import 'package:agecalculator/home_widget/widget_launch_action.dart';
 import 'package:agecalculator/models/age_result.dart';
+import 'package:agecalculator/models/app_info.dart';
 import 'package:agecalculator/models/event.dart';
+import 'package:agecalculator/screens/admin/admin_screen.dart';
 import 'package:agecalculator/screens/event_detail_screen.dart';
 import 'package:agecalculator/screens/event_editor_screen.dart';
 import 'package:agecalculator/screens/home_screen.dart';
@@ -11,10 +13,14 @@ import 'package:agecalculator/screens/import_screen.dart';
 import 'package:agecalculator/screens/settings_screen.dart';
 import 'package:agecalculator/screens/upcoming_screen.dart';
 import 'package:agecalculator/services/ads_controller.dart';
+import 'package:agecalculator/services/app_backend.dart';
 import 'package:agecalculator/services/device_import.dart';
+import 'package:agecalculator/services/link_opener.dart';
 import 'package:agecalculator/services/reminder_service.dart';
+import 'package:agecalculator/state/backend_controller.dart';
 import 'package:agecalculator/state/event_controller.dart';
 import 'package:agecalculator/widgets/ad_banner.dart';
+import 'package:agecalculator/widgets/backend_notices.dart';
 import 'package:agecalculator/widgets/glass.dart';
 import 'package:flutter/material.dart';
 
@@ -35,6 +41,10 @@ class AppShell extends StatefulWidget {
     this.reminders,
     this.importer,
     this.ads,
+    this.backend,
+    this.adminBackend,
+    this.info = AppInfo.unknown,
+    this.openLink = openLinkExternally,
   });
 
   final EventController events;
@@ -60,6 +70,20 @@ class AppShell extends StatefulWidget {
 
   /// Banner ads on the Upcoming and Age tabs; `null` for none.
   final AdsController? ads;
+
+  /// Remote settings, statistics and feedback; `null` in a build without
+  /// a backend.
+  final BackendController? backend;
+
+  /// What the owner's console talks to; `null` in a build without a
+  /// backend.
+  final AdminBackend? adminBackend;
+
+  /// The running build.
+  final AppInfo info;
+
+  /// Opens Google Play and announcement links.
+  final LinkOpener openLink;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -138,6 +162,18 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  void _openAdmin() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AdminScreen(
+          backend: widget.adminBackend,
+          info: widget.info,
+          clock: widget.clock,
+        ),
+      ),
+    );
+  }
+
   void _addEvent() {
     Navigator.of(context).push(
       MaterialPageRoute<Event>(
@@ -180,6 +216,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final backend = widget.backend;
     final tabs = {
       AppTab.upcoming: UpcomingScreen(
         events: widget.events,
@@ -196,17 +233,26 @@ class _AppShellState extends State<AppShell> {
                 clock: widget.clock,
               )
             : null,
+        notices: backend == null
+            ? null
+            : BackendNotices(backend: backend, openLink: widget.openLink),
       ),
       AppTab.age: HomeScreen(
         themeMode: widget.themeMode,
         onThemeChanged: widget.onThemeChanged,
         onSaveBirthday: _saveBirthday,
+        notices: backend == null
+            ? null
+            : BackendNotices(backend: backend, openLink: widget.openLink),
       ),
       AppTab.settings: SettingsScreen(
         events: widget.events,
         reminders: widget.reminders?.enabled == true ? widget.reminders : null,
         importer: _importer?.enabled == true ? _importer : null,
         ads: widget.ads,
+        backend: backend,
+        info: widget.info,
+        onOpenAdmin: _openAdmin,
         clock: widget.clock,
         themeMode: widget.themeMode,
         onThemeChanged: widget.onThemeChanged,

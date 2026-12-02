@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -15,6 +16,20 @@ if (keystorePropertiesFile.exists()) {
 val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
 val admobAppId = (project.findProperty("ADMOB_APP_ID") as String?) ?: testAdmobAppId
 
+// The optional backend (docs/ADMIN.md) is configured with
+// `--dart-define-from-file=config/backend.json`. Flutter hands every define to
+// Gradle as base64 `KEY=VALUE` items; a build without the Firebase values has
+// no backend, and drops the permissions only the backend's libraries declare.
+val dartDefines: Map<String, String> =
+    ((project.findProperty("dart-defines") as String?) ?: "")
+        .split(",")
+        .filter { it.isNotBlank() }
+        .mapNotNull { runCatching { String(Base64.getDecoder().decode(it)) }.getOrNull() }
+        .filter { it.contains("=") }
+        .associate { it.substringBefore("=") to it.substringAfter("=") }
+val hasBackend = listOf("FIREBASE_API_KEY", "FIREBASE_APP_ID", "FIREBASE_PROJECT_ID")
+    .all { !dartDefines[it].isNullOrBlank() }
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -31,10 +46,6 @@ android {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
     testOptions {
@@ -73,6 +84,22 @@ android {
                 "proguard-rules.pro",
             )
         }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        if (!hasBackend) {
+            variant.sources.manifests.addStaticManifestFile("src/nobackend/AndroidManifest.xml")
+        }
+    }
+}
+
+// The Kotlin Gradle plugin 2.3 (needed to read Firebase's libraries) only
+// accepts the compilerOptions DSL.
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 

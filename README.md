@@ -36,7 +36,8 @@ Built with Material 3, it features responsive layouts, animated result cards, le
 - **Dark & Light mode** — AppBar theme toggle with SharedPreferences persistence
 - **Date picker** — Native Flutter date picker with future-date validation
 - **Leap year support** — Correct handling of February 29 birthdays
-- **Offline first** — No backend, no internet permission, no account
+- **Offline first** — Every feature works offline, with no account; events and dates never leave the device
+- **Optional owner console** — Off unless built with Firebase values: anonymous install counts (opt-in), a feedback inbox and remote update settings; see [docs/ADMIN.md](docs/ADMIN.md)
 - **Accessible** — Semantic labels and readable contrast
 - **Lightweight** — Minimal dependencies, fast startup
 

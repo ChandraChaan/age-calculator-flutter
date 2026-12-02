@@ -48,3 +48,12 @@ app.*.map.json
 
 # Android local configuration
 android/local.properties
+
+# The optional backend (docs/ADMIN.md): the real Firebase values stay on the
+# release machine, like the AdMob ids and the upload key.
+config/backend.json
+google-services.json
+node_modules/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

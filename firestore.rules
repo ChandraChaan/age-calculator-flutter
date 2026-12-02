@@ -1,0 +1,110 @@
+rules_version = '2';
+
+// Age Calculator's optional backend (docs/ADMIN.md). Every install that shares statistics or sends
+// feedback signs in anonymously and can touch only its own records; only the owner's admin account
+// (custom claim `admin`, or an `admins/{uid}` record that no client can write) reads across installs
+// and changes the remote settings. These rules are the real access control: the app's hidden admin
+// entry is not.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && (
+        request.auth.token.get('admin', false) == true ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function shortString(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    // Everything an install may say about itself: app version, build number, the phone's language
+    // code and two server times. No event, date of birth, contact or device identifier fits in here.
+    function installShape() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['firstSeen', 'lastSeen', 'lang', 'v', 'build'])
+        && d.keys().hasAll(['firstSeen', 'lastSeen', 'lang', 'v', 'build'])
+        && d.lastSeen == request.time
+        && shortString(d.lang, 8)
+        && shortString(d.v, 16)
+        && d.build is int && d.build >= 0;
+    }
+
+    match /installs/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow read: if isAdmin();
+      // firstSeen is the server time of the first report and never changes afterwards.
+      allow create: if signedIn() && request.auth.uid == uid && installShape()
+        && request.resource.data.firstSeen == request.time;
+      allow update: if signedIn() && request.auth.uid == uid && installShape()
+        && request.resource.data.firstSeen == resource.data.firstSeen;
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
+
+    // Feedback: an install adds notes and can read or delete its own ("Delete my statistics");
+    // only the admin reads everyone's, marks them done and adds a private note.
+    match /feedback/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'at', 'kind', 'text', 'lang', 'v', 'build', 'done'])
+        && request.resource.data.keys().hasAll(['uid', 'at', 'kind', 'text', 'lang', 'v', 'build', 'done'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.kind in ['idea', 'problem', 'praise']
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000
+        && shortString(request.resource.data.lang, 8)
+        && shortString(request.resource.data.v, 16)
+        && request.resource.data.build is int
+        && request.resource.data.done == false;
+      allow read, delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'note'])
+        && request.resource.data.done is bool
+        && shortString(request.resource.data.get('note', ''), 500);
+    }
+
+    // Remote settings: which builds must or may update, and one announcement. Everyone reads the
+    // single document `config/app` (no account needed, so a forced update reaches installs that
+    // share nothing); only the admin writes it.
+    function noticeShape(n) {
+      return n is map
+        && n.keys().hasOnly(['id', 'title', 'body', 'link'])
+        && n.keys().hasAll(['id', 'title', 'body'])
+        && shortString(n.id, 40) && n.id.size() > 0
+        && shortString(n.title, 80) && n.title.size() > 0
+        && shortString(n.body, 500)
+        && (!('link' in n) || (shortString(n.link, 300) && n.link.matches('https://.+')));
+    }
+
+    function configShape() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['minBuild', 'latestBuild', 'notice'])
+        && d.keys().hasAll(['minBuild', 'latestBuild'])
+        && d.minBuild is int && d.minBuild >= 0
+        && d.latestBuild is int && d.latestBuild >= d.minBuild
+        && (!('notice' in d) || noticeShape(d.notice));
+    }
+
+    match /config/{doc} {
+      allow get: if doc == 'app';
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && doc == 'app' && configShape();
+      allow delete: if false;
+    }
+
+    // Who is an admin. Created only in the Firebase console or with the Admin SDK.
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
