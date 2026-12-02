@@ -1,8 +1,12 @@
+import 'package:agecalculator/models/app_info.dart';
+import 'package:agecalculator/screens/feedback_screen.dart';
 import 'package:agecalculator/screens/import_screen.dart';
 import 'package:agecalculator/screens/manage_imports_screen.dart';
 import 'package:agecalculator/services/ads_controller.dart';
+import 'package:agecalculator/services/app_backend.dart';
 import 'package:agecalculator/services/device_import.dart';
 import 'package:agecalculator/services/reminder_service.dart';
+import 'package:agecalculator/state/backend_controller.dart';
 import 'package:agecalculator/state/event_controller.dart';
 import 'package:agecalculator/widgets/glass.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +16,11 @@ const double _maxContentWidth = 720;
 // Width per unit of text scale needed to show the theme choices in one row.
 const double _minThemeRowWidth = 280;
 
-/// Theme, reminders, importing, "Delete all events" and the privacy note.
+/// How many taps on the version line open the owner's console.
+const int _tapsToOpenAdmin = 7;
+
+/// Theme, reminders, importing, "Delete all events", the privacy note and
+/// the version; with a backend, also feedback and the statistics choice.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
@@ -22,6 +30,9 @@ class SettingsScreen extends StatelessWidget {
     this.reminders,
     this.importer,
     this.ads,
+    this.backend,
+    this.info = AppInfo.unknown,
+    this.onOpenAdmin,
     this.clock = DateTime.now,
   });
 
@@ -39,6 +50,58 @@ class SettingsScreen extends StatelessWidget {
 
   /// Offers "Ad privacy options" when consent rules require it.
   final AdsController? ads;
+
+  /// Shows feedback and the statistics choice when not null (a build made
+  /// with a backend).
+  final BackendController? backend;
+
+  /// The running build, shown as the last line.
+  final AppInfo info;
+
+  /// Called after seven taps on the version line.
+  final VoidCallback? onOpenAdmin;
+
+  Future<void> _deleteMyStatistics(
+    BuildContext context,
+    BackendController backend,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete my statistics?'),
+        content: const Text(
+          'Removes what this phone has sent to the developer: its anonymous '
+          'install record and any feedback. Statistics sharing is turned '
+          'off. Your events stay on this phone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    String message;
+    try {
+      await backend.deleteMyData();
+      message = 'Your statistics were deleted';
+    } on BackendOffline {
+      message = 'Sharing is off. Connect to the internet to delete.';
+    } on BackendException {
+      message = "Sharing is off. Couldn't delete; please try again.";
+    }
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
 
   Future<void> _allowNotifications(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -367,6 +430,55 @@ class SettingsScreen extends StatelessWidget {
                           )
                         : const SizedBox.shrink(),
                   ),
+                if (backend case final backend?) ...[
+                  const SizedBox(height: 32),
+                  const _SectionTitle('Feedback and statistics'),
+                  const SizedBox(height: 12),
+                  ListenableBuilder(
+                    listenable: backend,
+                    builder: (context, _) => GlassCard(
+                      margin: EdgeInsets.zero,
+                      child: Column(
+                        children: [
+                          ListTile(
+                            leading: const Icon(Icons.chat_bubble_outline),
+                            title: const Text('Send feedback'),
+                            subtitle: const Text(
+                              'An idea, a problem or a kind word',
+                            ),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    FeedbackScreen(backend: backend),
+                              ),
+                            ),
+                          ),
+                          const Divider(indent: 16, endIndent: 16),
+                          SwitchListTile(
+                            secondary: const Icon(Icons.insights_rounded),
+                            title: const Text('Share anonymous statistics'),
+                            subtitle: const Text(
+                              'App version, phone language and the days the '
+                              'app was opened. Never your events.',
+                            ),
+                            value: backend.sharing,
+                            onChanged: backend.setShareStats,
+                          ),
+                          const Divider(indent: 16, endIndent: 16),
+                          ListTile(
+                            leading: const Icon(Icons.delete_sweep_outlined),
+                            title: const Text('Delete my statistics'),
+                            subtitle: const Text(
+                              'Removes what this phone has sent',
+                            ),
+                            onTap: () => _deleteMyStatistics(context, backend),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -389,8 +501,58 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+                _VersionLine(info: info, onOpenAdmin: onOpenAdmin),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The running version. Seven taps in a row open the owner's console;
+/// that only hides it from view, the backend decides who gets in.
+class _VersionLine extends StatefulWidget {
+  const _VersionLine({required this.info, this.onOpenAdmin});
+
+  final AppInfo info;
+  final VoidCallback? onOpenAdmin;
+
+  @override
+  State<_VersionLine> createState() => _VersionLineState();
+}
+
+class _VersionLineState extends State<_VersionLine> {
+  static const _pause = Duration(seconds: 2);
+
+  int _taps = 0;
+  DateTime? _lastTap;
+
+  void _tap() {
+    final now = DateTime.now();
+    final last = _lastTap;
+    _taps = last != null && now.difference(last) > _pause ? 1 : _taps + 1;
+    _lastTap = now;
+    if (_taps < _tapsToOpenAdmin) return;
+    _taps = 0;
+    widget.onOpenAdmin?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onOpenAdmin == null ? null : _tap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(
+          widget.info.label,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ),

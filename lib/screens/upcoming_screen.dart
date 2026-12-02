@@ -20,6 +20,7 @@ class UpcomingScreen extends StatelessWidget {
     required this.onOpenEvent,
     required this.onAddEvent,
     this.onImport,
+    this.notices,
   });
 
   final EventController events;
@@ -30,6 +31,10 @@ class UpcomingScreen extends StatelessWidget {
 
   /// Offers "Import birthdays" on the empty screen when not null.
   final VoidCallback? onImport;
+
+  /// Shown above everything else (update and announcement cards); it takes
+  /// no space when it has nothing to say.
+  final Widget? notices;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +74,7 @@ class UpcomingScreen extends StatelessWidget {
 
     if (events.events.isEmpty) {
       return _EmptyState(
+        notices: notices,
         notice: notice,
         onAddEvent: onAddEvent,
         onCalculateAge: onCalculateAge,
@@ -80,6 +86,7 @@ class UpcomingScreen extends StatelessWidget {
     final next = plan.next;
     final duplicates = events.duplicateIds(now: clock()).length;
     final children = <Widget>[
+      ?notices,
       if (notice != null) ...[notice, const SizedBox(height: 16)],
       if (duplicates > 0) ...[
         _DuplicatesNotice(
@@ -326,12 +333,14 @@ class _RecoveredNotice extends StatelessWidget {
 
 class _EmptyState extends StatelessWidget {
   const _EmptyState({
+    required this.notices,
     required this.notice,
     required this.onAddEvent,
     required this.onCalculateAge,
     this.onImport,
   });
 
+  final Widget? notices;
   final Widget? notice;
   final VoidCallback onAddEvent;
   final VoidCallback onCalculateAge;
@@ -354,6 +363,7 @@ class _EmptyState extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  ?notices,
                   if (notice != null) ...[notice!, const SizedBox(height: 24)],
                   Icon(
                     Icons.event_available_rounded,

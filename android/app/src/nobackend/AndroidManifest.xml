@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Merged into builds made WITHOUT the backend values (see
+         app/build.gradle.kts and docs/ADMIN.md). The Firebase and Google
+         sign-in libraries are compiled in either way and declare these for
+         the owner's console; a build without a backend never uses them, so
+         it asks for exactly the permissions it did before the backend
+         existed. -->
+    <uses-permission
+        android:name="android.permission.USE_BIOMETRIC"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.USE_FINGERPRINT"
+        tools:node="remove" />
+    <uses-permission
+        android:name="com.google.android.providers.gsf.permission.READ_GSERVICES"
+        tools:node="remove" />
+</manifest>
